@@ -1,5 +1,3 @@
-# Render free web service ko 24x7 awake rakhne ke liye GitHub Actions workflow.
-# Repo me isse yahan rakhein: .github/workflows/render-keepalive.yml
 name: Render keepalive
 
 on:
