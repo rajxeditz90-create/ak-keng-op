@@ -42,7 +42,7 @@ jobs:
 
     env:
       # <-- apna Render URL yahan daalo
-      TARGET: https://ak_keng_op.onrender.com/
+      TARGET: https://ak-keng-op.onrender.com
       # Health path added to TARGET. Leave empty to ping TARGET as it is.
       HEALTH_PATH: /health
       # Text the response body must contain. /health returns
