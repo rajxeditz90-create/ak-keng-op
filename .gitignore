@@ -1,0 +1,43 @@
+# ---- Node bot ----
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# ---- Python bot ----
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+.python-version
+
+# ---- bot runtime state (Render pe ephemeral) ----
+state.json
+tokens.txt
+AK_Db
+AK_sudo
+Sona_Db
+Sona_sudo
+downloads/
+
+# ---- secrets ----
+.env
+.env.*
+*.pem
+*.key
+
+# ---- temp files ----
+*.mp3
+vn_bot*.mp3
+*.session
+*.session-journal
+
+# ---- os / editor ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ---- logs ----
+*.log
