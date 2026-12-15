@@ -1,35 +1,13 @@
-# Render free-tier keep-alive (backup pinger)
-# Place at: .github/workflows/render-keepalive.yml
-#
-# Render spins a Free web service down after 15 minutes with no inbound
-# traffic, so this pings it every 10 minutes from 6 offset minutes
-# (:03, :13, :23, ...) to stay off GitHub's busiest :00 slot.
-#
-# Before you rely on this:
-#   - Actions minutes: a PUBLIC repo gets unlimited minutes, a PRIVATE repo
-#     does not. 144 runs/day = ~4,300 billed minutes/month, and the free
-#     private-repo allowance is 2,000. If your repo is private, either make
-#     it public (move bot tokens out of the code into Render env vars first)
-#     or drop the schedule to every 30 minutes and accept the sleep window.
-#   - GitHub disables scheduled workflows after 60 days without repo
-#     activity. Commit something or run it by hand now and then.
-#   - Render's free plan is 750 instance hours a month; one always-on
-#     service uses ~730 of them.
-#   - GitHub cron can run 5-15 minutes late or skip a slot. For tighter
-#     uptime, point UptimeRobot or cron-job.org at the same URL.
-#
-# The app also pings itself every 10 minutes, so this workflow is a backup
-# for the case where the service is already asleep.
-
-name: Render Keep-Alive
+# Render free web service ko 24x7 awake rakhne ke liye GitHub Actions workflow.
+# Repo me isse yahan rakhein: .github/workflows/render-keepalive.yml
+name: Render keepalive
 
 on:
   schedule:
-    - cron: '3,13,23,33,43,53 * * * *'
-  workflow_dispatch:
+    - cron: "*/10 * * * *"   # har 10 min (Render 15 min idle par spin down karta hai)
+  workflow_dispatch:          # manual test ke liye "Run workflow" button
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: render-keepalive
@@ -38,72 +16,27 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    env:
-      # <-- apna Render URL yahan daalo
-      TARGET: https://ak-keng-op.onrender.com
-      # Health path added to TARGET. Leave empty to ping TARGET as it is.
-      HEALTH_PATH: /health
-      # Text the response body must contain. /health returns
-      # {"status":"active","uptime":"..."} so we look for "active".
-      EXPECT: "active"
-      # Render cold start is ~1 minute; give each attempt room for it.
-      MAX_TIME: 90
-      ATTEMPTS: 3
-      UA: render-keepalive/1.0
-
+    timeout-minutes: 5
     steps:
-      - name: Show when this run started
-        run: echo "Run started at $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-
-      - name: Ping the service (GET, with retries)
+      - name: GET request to the Render service
+        env:
+          URL: https://ak-keng-op.onrender.com/
         run: |
-          set -u
+          # GET bhejna zaroori hai: HEAD par kai apps 404 dete hain.
+          # 200-499 = service awake (404 bhi awake hai). Sirf 5xx / no response par retry.
+          for attempt in 1 2 3; do
+            code=$(curl -sS -X GET -o /dev/null -w '%{http_code}' \
+                        --max-time 60 -L "$URL" 2>/dev/null || true)
+            code=${code:-000}
+            echo "attempt $attempt/3 -> HTTP $code"
 
-          url="$TARGET"
-          if [ -n "${HEALTH_PATH:-}" ]; then
-            url="${TARGET%/}${HEALTH_PATH}"
-          fi
-          echo "Target: $url"
-
-          for i in $(seq 1 "$ATTEMPTS"); do
-            body_file="$(mktemp)"
-            code=$(curl -sS -o "$body_file" -w '%{http_code}' \
-                     --max-time "$MAX_TIME" \
-                     -A "$UA" \
-                     -H 'Cache-Control: no-cache' \
-                     "$url" || true)
-            [ -n "$code" ] || code=000
-            body="$(cat "$body_file" 2>/dev/null || true)"
-            rm -f "$body_file"
-
-            echo "attempt $i/$ATTEMPTS -> HTTP $code"
-
-            case "$code" in
-              2??|3??)
-                if [ -n "${EXPECT:-}" ]; then
-                  case "$body" in
-                    *"$EXPECT"*)
-                      echo "Service is awake and healthy."
-                      exit 0
-                      ;;
-                    *)
-                      echo "HTTP $code but the body does not contain '$EXPECT'. Retrying."
-                      ;;
-                  esac
-                else
-                  echo "Service is awake."
-                  exit 0
-                fi
-                ;;
-            esac
-
-            if [ "$i" -lt "$ATTEMPTS" ]; then
-              echo "Not awake yet (cold start in progress?). Retrying in 25s..."
-              sleep 25
+            if [ "$code" != "000" ] && [ "$code" -lt 500 ]; then
+              echo "Service awake."
+              exit 0
             fi
+
+            [ "$attempt" -lt 3 ] && sleep 25
           done
 
-          echo "::error::Service did not answer correctly after $ATTEMPTS attempts."
+          echo "Service ne 3 attempts me jawab nahi diya."
           exit 1
